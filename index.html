@@ -81,6 +81,9 @@ h2{font-size:1rem;margin:0 0 8px}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--linea)}
 .classi li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--linea)}
 .classi ul{list-style:none;margin:0;padding:0}
+.ck{width:22px;height:22px;accent-color:var(--blu);cursor:pointer}
+tr.sel td{background:#eef2fb}
+#tReg td:nth-child(2),#tReg th:nth-child(2){text-align:left}
 @media (min-width:760px){.pts button{padding:12px 0}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
 /* --- leggibilità e LIM --- */
 html{font-size:17px}
@@ -164,11 +167,12 @@ header h1{min-width:0;flex:1}header h1,header h1 small{overflow:hidden;text-over
     <div class="box noprint" style="margin-top:14px;background:#fff8ec;border-color:#f1d9a8">
       <h2>PDF e altri computer</h2>
       <div class="row">
-        <button class="btn pri" id="bPdfSess">PDF di questa interrogazione</button>
+        <button class="btn pri" id="bPdfRes">Resoconto PDF di ogni studente valutato</button>
+        <button class="btn" id="bPdfSess">PDF di questa interrogazione</button>
         <button class="btn" id="bPdfTutto">PDF di tutto l'archivio</button>
         <label class="btn cor" style="display:inline-flex;align-items:center">Carica un PDF salvato<input type="file" id="fPdf" accept=".pdf,application/pdf" multiple style="display:none"></label>
       </div>
-      <p class="muted">Il PDF contiene registro e schede di ogni studente, e porta con sé i dati: caricandolo su un altro computer ritrovi le interrogazioni e gli elenchi delle classi, senza doppioni.</p>
+      <p class="muted"><b>Resoconto:</b> una pagina per studente che spiega come si arriva al voto (seleziona gli studenti con le caselle nel registro; senza selezione li prende tutti). Il PDF dell'interrogazione contiene registro e schede di ogni studente, e porta con sé i dati: caricandolo su un altro computer ritrovi le interrogazioni e gli elenchi delle classi, senza doppioni.</p>
     </div>
     <div class="noprint" style="margin-top:16px">
       <h2>Interrogazioni salvate su questo dispositivo</h2>
@@ -361,10 +365,10 @@ function bar(){
 
 /* --- registro --- */
 function righe(sess){
-  return sess.studenti.filter(function(s){return s.nome.trim()||Object.keys(s.p).length;}).map(function(s,i){
-    var c=calc(s);return {nome:nomeS(s,i),s:s,c:c};
-  });
+  var out=[];sess.studenti.forEach(function(s,i){if(s.nome.trim()||Object.keys(s.p).length)out.push({nome:nomeS(s,i),s:s,c:calc(s),idx:i});});
+  return out;
 }
+var selez={};
 function mostraRegistro(on){
   $("vStud").style.display=on?"none":"";$("vDati").style.display=on?"none":"";$("vbar").style.display=on?"none":"";
   $("vRegistro").style.display=on?"block":"none";$("bReg").textContent=on?"Studenti":"Registro";
@@ -373,14 +377,20 @@ function mostraRegistro(on){
 function renderRegistro(){
   var r=righe(st.sess);
   $("regInfo").textContent=(st.sess.classe?"Classe "+st.sess.classe+" · ":"")+dataIt(st.sess.data)+" · "+st.sess.argomenti;
-  var h='<tr><th>Studente</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>Voto</th></tr>';
-  if(!r.length)h+='<tr><td colspan="7" class="muted">Nessuno studente compilato.</td></tr>';
+  Object.keys(selez).forEach(function(k){if(!st.sess.studenti[k])delete selez[k];});
+  var tuttiSel=r.length&&r.every(function(x){return selez[x.idx];});
+  var h='<tr><th class="noprint" style="width:42px"><input type="checkbox" id="selTutti" class="ck"'+(tuttiSel?" checked":"")+' title="Seleziona tutti"></th><th>Studente</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>Voto</th></tr>';
+  if(!r.length)h+='<tr><td colspan="8" class="muted">Nessuno studente compilato.</td></tr>';
   r.forEach(function(x){
-    h+='<tr><td>'+esc(x.nome)+(x.s.forza||x.s.migl?'<div class="muted">'+(x.s.forza?"+ "+esc(x.s.forza):"")+(x.s.forza&&x.s.migl?" · ":"")+(x.s.migl?"→ "+esc(x.s.migl):"")+'</div>':'')+'</td>';
+    h+='<tr class="'+(selez[x.idx]?"sel":"")+'"><td class="noprint"><input type="checkbox" class="ck" data-sel="'+x.idx+'"'+(selez[x.idx]?" checked":"")+'></td><td>'+esc(x.nome)+(x.s.forza||x.s.migl?'<div class="muted">'+(x.s.forza?"+ "+esc(x.s.forza):"")+(x.s.forza&&x.s.migl?" · ":"")+(x.s.migl?"→ "+esc(x.s.migl):"")+'</div>':'')+'</td>';
     VOCI.forEach(function(v){h+='<td>'+(typeof x.s.p[v.k]==="number"?fmt(x.s.p[v.k]):"–")+'</td>';});
     h+='<td class="v"><span class="voto '+cls(x.c.voto)+'" style="font-size:1rem;min-width:0;padding:2px 8px;border:1px solid var(--linea)">'+(x.c.voto==null?"–":fmt(x.c.voto))+(x.c.voto!=null&&!x.c.completo?"*":"")+'</span></td></tr>';
   });
   $("tReg").innerHTML=h;
+  [].forEach.call($("tReg").querySelectorAll("[data-sel]"),function(c){c.onchange=function(){if(c.checked)selez[c.dataset.sel]=1;else delete selez[c.dataset.sel];renderRegistro();};});
+  if($("selTutti"))$("selTutti").onchange=function(){var on=this.checked;r.forEach(function(x){if(on)selez[x.idx]=1;else delete selez[x.idx];});renderRegistro();};
+  var nsel=r.filter(function(x){return selez[x.idx];}).length;
+  $("bPdfRes").textContent=nsel?"Resoconto PDF dei selezionati ("+nsel+")":"Resoconto PDF di ogni studente valutato";
   var hh="";st.archivio.slice().reverse().forEach(function(a,ri){
     var idx=st.archivio.length-1-ri,n=righe(a).length;
     hh+='<li><span><b>'+esc(a.classe||"Senza classe")+'</b> · '+dataIt(a.data)+' · '+n+' stud.</span><span><button class="btn sm" data-apri="'+idx+'">Apri</button> <button class="btn sm cor" data-del="'+idx+'">✕</button></span></li>';
@@ -435,17 +445,26 @@ function sessioniDa(tutto){
   var l=tutto?st.archivio.concat([st.sess]):[st.sess];
   return l.filter(function(z){return righe(z).length;}).sort(function(a,b){return (a.classe+a.data).localeCompare(b.classe+b.data);});
 }
-function creaPDF(tutto){
+function creaPDF(tutto,res){
   var ss=sessioniDa(tutto);
+  if(res){var rr=righe(st.sess).filter(function(x){return x.c.n>0;}),sl=rr.filter(function(x){return selez[x.idx];});res=sl.length?sl:rr;if(!res.length){toast("Nessuno studente valutato");return;}}
   if(!ss.length){toast("Nessuna valutazione da salvare");return;}
   toast("Preparo il PDF…");
   caricaPDF(function(){logoData(function(logo){
     var J=window.jspdf.jsPDF,doc=new J({unit:"mm",format:"a4"}),W=210,M=14,BLU=[20,33,61],COR=[229,96,77];
     var classiUsate={};ss.forEach(function(z){if(z.classe&&st.classi[z.classe])classiUsate[z.classe]=st.classi[z.classe];});
     if(tutto)classiUsate=st.classi;
-    function testata(z){
+    function firma(z,y){
+      doc.setDrawColor(180,180,190);doc.setLineWidth(0.3);
+      doc.setFont("helvetica","normal");doc.setFontSize(11);doc.setTextColor.apply(doc,BLU);
+      doc.text("Verona, "+dataIt(z.data),M,y);
+      doc.line(W-M-70,y,W-M,y);
+      doc.setFont("helvetica","bold");doc.text("Prof. Andrea Bertelli",W-M-35,y+5.5,{align:"center"});
+      doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(100,105,120);doc.text("Docente di Scienze motorie e sportive",W-M-35,y+10,{align:"center"});
+    }
+    function testata(z,tit){
       if(logo){var h=13,w=h*logo.w/logo.h;doc.addImage(logo.d,"JPEG",M,10,w,h);}
-      doc.setTextColor.apply(doc,BLU);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("Valutazione interrogazioni orali",W-M,15,{align:"right"});
+      doc.setTextColor.apply(doc,BLU);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text(tit||"Valutazione interrogazioni orali",W-M,15,{align:"right"});
       doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(90,95,110);doc.text("Scienze motorie e sportive \u2013 Liceo Statale \u00abGalileo Galilei\u00bb, Verona",W-M,20.5,{align:"right"});
       doc.setDrawColor.apply(doc,COR);doc.setLineWidth(0.8);doc.line(M,26,W-M,26);
       doc.setTextColor.apply(doc,BLU);doc.setFont("helvetica","bold");doc.setFontSize(12.5);
@@ -454,6 +473,43 @@ function creaPDF(tutto){
       var a=doc.splitTextToSize(pulisci("Argomenti: "+(z.argomenti||"")),W-2*M);doc.text(a,M,40);
       return 40+a.length*4.5+3;
     }
+    if(res){
+      var z=st.sess;ss=[z];
+      res.forEach(function(x,xi){
+        if(xi>0)doc.addPage();
+        var y=testata(z,"Resoconto dell'interrogazione");
+        doc.setFillColor(251,247,238);doc.setDrawColor(230,223,207);doc.roundedRect(M,y,W-2*M,22,3,3,"FD");
+        doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(100,105,120);doc.text("STUDENTE/SSA",M+5,y+7);
+        doc.setFont("helvetica","bold");doc.setFontSize(17);doc.setTextColor.apply(doc,BLU);doc.text(pulisci(x.nome),M+5,y+16);
+        var cv=coloreVoto(x.c.voto);doc.setFillColor(cv[0],cv[1],cv[2]);doc.roundedRect(W-M-38,y+2.5,34,17,3,3,"F");
+        doc.setFontSize(8.5);doc.setFont("helvetica","normal");doc.text("VOTO",W-M-21,y+7.5,{align:"center"});
+        doc.setFont("helvetica","bold");doc.setFontSize(19);doc.text(x.c.voto==null?"\u2013":fmt(x.c.voto),W-M-21,y+16.5,{align:"center"});
+        y+=28;
+        doc.autoTable({startY:y,margin:{left:M,right:M},head:[["Voce valutata","Argomento","Punti","Livello raggiunto"]],
+          body:VOCI.map(function(v){var val=x.s.p[v.k],i=typeof val==="number"?PUNTI.indexOf(val):-1;return [v.k+". "+v.t+(v.s?" ("+v.s+")":""),pulisci(v.arg?(x.s.arg[v.k]||"\u2013"):"\u2013"),i>=0?fmt(val)+" / 2":"\u2013",i>=0?pulisci(v.d[i]):"non valutato"];}),
+          styles:{font:"helvetica",fontSize:10.5,cellPadding:2.6,textColor:BLU,lineColor:[230,223,207],lineWidth:0.2,valign:"middle"},
+          headStyles:{fillColor:BLU,textColor:255,fontStyle:"bold"},
+          columnStyles:{0:{cellWidth:56,fontStyle:"bold"},1:{cellWidth:50},2:{cellWidth:18,halign:"center",fontStyle:"bold"},3:{}}});
+        y=doc.lastAutoTable.finalY+8;
+        var parti=VOCI.map(function(v){return typeof x.s.p[v.k]==="number"?fmt(x.s.p[v.k]):"0";});
+        doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("Come si arriva al voto",M,y);y+=6;
+        doc.setFont("helvetica","normal");doc.setFontSize(11);
+        var calcTxt=parti.join(" + ")+" = "+fmt(x.c.tot)+" punti su 10"+(x.c.tot<2?"  \u2192  voto minimo 2":"")+"   \u2192   voto "+(x.c.voto==null?"\u2013":fmt(x.c.voto))+(x.c.completo?"":" (valutazione parziale)");
+        doc.text(pulisci(calcTxt.replace(/\u2192/g,"\u00bb")),M,y);y+=5;
+        doc.setFontSize(9);doc.setTextColor(100,105,120);
+        var exp=doc.splitTextToSize("Ogni voce vale da 0 a 2 punti: A, B e C sono le tre domande (la prima a scelta dello studente), D valuta l'uso del linguaggio specifico, E il ragionamento e i collegamenti con lo sport. Il voto \u00e8 la somma dei punti.",W-2*M);
+        doc.text(exp,M,y);y+=exp.length*4+5;
+        doc.setTextColor.apply(doc,BLU);
+        [["Punto di forza",x.s.forza],["Da migliorare",x.s.migl]].forEach(function(q){
+          doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text(q[0],M,y);y+=5.5;
+          doc.setFont("helvetica","normal");doc.setFontSize(10.5);var t=doc.splitTextToSize(pulisci(q[1]||"\u2013"),W-2*M);doc.text(t,M,y);y+=t.length*5+4;
+        });
+        doc.autoTable({startY:Math.max(y,200),margin:{left:M,right:M},head:[["Livelli","0,5","1","1,5","2"]],
+          body:[["Domande A-B-C (0 = non risponde)","Frammentaria","Essenziale","Completa e corretta","Completa, precisa, con esempi"],["D. Linguaggio","Generico","Semplice ma corretto","Appropriato","Preciso e sicuro"],["E. Collegamenti","Ripete a memoria","Collega se guidato","Collega da solo","Applica allo sport"]],
+          styles:{font:"helvetica",fontSize:8,cellPadding:1.5,textColor:[80,85,100],lineColor:[230,223,207],lineWidth:0.2},headStyles:{fillColor:[240,237,228],textColor:BLU,fontStyle:"bold"},columnStyles:{0:{cellWidth:46,fontStyle:"bold"}}});
+        var fy=Math.max(doc.lastAutoTable.finalY+14,262);if(fy>276){doc.addPage();fy=40;}firma(z,fy);
+      });
+    }else
     ss.forEach(function(z,zi){
       if(zi>0)doc.addPage();
       var y=testata(z),r=righe(z);
@@ -485,6 +541,8 @@ function creaPDF(tutto){
         });
         y=doc.lastAutoTable.finalY+3;
       });
+      if(y>255){doc.addPage();y=30;}
+      firma(z,Math.max(y+14,262));
     });
     var n=doc.getNumberOfPages(),ora=new Date();
     for(var i=1;i<=n;i++){doc.setPage(i);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(130,135,150);
@@ -497,7 +555,7 @@ function creaPDF(tutto){
     var com="\n"+MARK_A+b64u(JSON.stringify(dati))+MARK_B+"\n";
     var fin=pos>0?str.slice(0,pos)+com.slice(1)+str.slice(pos):str+com;
     var out=new Uint8Array(fin.length);for(var q=0;q<fin.length;q++)out[q]=fin.charCodeAt(q)&255;
-    var nome=tutto?"archivio_voti_"+oggi()+".pdf":"voti_"+(st.sess.classe||"classe")+"_"+st.sess.data+".pdf";
+    var nome=res?(res.length===1?"resoconto_"+pulisci(res[0].nome).replace(/[^A-Za-z0-9]+/g,"_")+".pdf":"resoconti_"+(st.sess.classe||"classe")+"_"+st.sess.data+".pdf"):tutto?"archivio_voti_"+oggi()+".pdf":"voti_"+(st.sess.classe||"classe")+"_"+st.sess.data+".pdf";
     var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([out],{type:"application/pdf"}));a.download=nome;document.body.appendChild(a);a.click();
     setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);
     toast("PDF pronto: "+nome);
@@ -505,6 +563,7 @@ function creaPDF(tutto){
 }
 $("bPdfSess").onclick=function(){creaPDF(false);};
 $("bPdfTutto").onclick=function(){creaPDF(true);};
+$("bPdfRes").onclick=function(){creaPDF(false,true);};
 $("fPdf").onchange=function(){
   var files=[].slice.call(this.files||[]);this.value="";if(!files.length)return;
   var tot={nuove:0,agg:0,classi:0},n=files.length,errori=0;
