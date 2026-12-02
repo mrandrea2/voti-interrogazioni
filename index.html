@@ -546,7 +546,7 @@ function creaPDF(tutto,res){
     });
     var n=doc.getNumberOfPages(),ora=new Date();
     for(var i=1;i<=n;i++){doc.setPage(i);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(130,135,150);
-      doc.text("Prof. Andrea Bertelli  \u2013  generato il "+ora.toLocaleDateString("it-IT")+" alle "+ora.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})+"  \u2013  ricaricabile nell'app Voti interrogazioni",M,290);
+      doc.text("Liceo Statale \u00abGalileo Galilei\u00bb, Verona  \u2013  Prof. Andrea Bertelli",M,290);
       doc.text(i+" / "+n,W-M,290,{align:"right"});}
     var dati={app:"voti-interrogazioni",versione:1,creato:ora.toISOString(),sessioni:ss,classi:classiUsate};
     var pdf=doc.output("arraybuffer"),txt=new Uint8Array(pdf),str="";
