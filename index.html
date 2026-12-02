@@ -81,6 +81,9 @@ h2{font-size:1rem;margin:0 0 8px}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--linea)}
 .classi li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--linea)}
 .classi ul{list-style:none;margin:0;padding:0}
+.lab{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.rig{border:1px solid var(--linea);background:#fff;border-radius:999px;font:600 .72rem/1 inherit;font-family:inherit;padding:4px 8px;color:var(--blu2);cursor:pointer;text-transform:none;letter-spacing:0}
+textarea.auto{background:#fffbe9;border-color:#ecd48a}
 .ck{width:22px;height:22px;accent-color:var(--blu);cursor:pointer}
 tr.sel td{background:#eef2fb}
 #tReg td:nth-child(2),#tReg th:nth-child(2){text-align:left}
@@ -206,6 +209,7 @@ header h1{min-width:0;flex:1}header h1,header h1 small{overflow:hidden;text-over
       <tr><td><b>E</b> Collegamenti</td><td>Ripete a memoria</td><td>Collega se guidato</td><td>Collega da solo, in modo semplice</td><td>Collega e applica allo sport</td></tr>
     </table>
     <p class="muted">Voto = somma dei punti (massimo 10). Sotto i 2 punti il voto è 2.</p>
+    <p class="muted">Punto di forza e da migliorare vengono proposti in automatico dai punteggi (riquadro giallo). Se scrivi o tocchi una frase pronta, il testo resta tuo; «↻ proposta» lo rifà dai punteggi.</p>
   </details>
 </main>
 
@@ -302,8 +306,8 @@ function renderCard(){
     });
     h+='</div></div>';
   });
-  h+='<div class="voce grid2"><div><label class="f">Punto di forza<textarea id="sForza" rows="1">'+esc(s.forza)+'</textarea></label><div class="chips" data-t="forza">'+FORZA.map(function(c){return '<button class="chip">'+esc(c)+'</button>';}).join("")+'</div></div>';
-  h+='<div><label class="f">Da migliorare<textarea id="sMigl" rows="1">'+esc(s.migl)+'</textarea></label><div class="chips" data-t="migl">'+MIGL.map(function(c){return '<button class="chip">'+esc(c)+'</button>';}).join("")+'</div></div></div>';
+  h+='<div class="voce grid2"><div><label class="f"><span class="lab">Punto di forza <button type="button" class="rig" data-rig="forza" title="Rifai la proposta in base ai punteggi">↻ proposta</button></span><textarea id="sForza" rows="2" class="'+(isAuto(s,"forza")&&s.forza?"auto":"")+'">'+esc(s.forza)+'</textarea></label><div class="chips" data-t="forza">'+FORZA.map(function(c){return '<button class="chip">'+esc(c)+'</button>';}).join("")+'</div></div>';
+  h+='<div><label class="f"><span class="lab">Da migliorare <button type="button" class="rig" data-rig="migl" title="Rifai la proposta in base ai punteggi">↻ proposta</button></span><textarea id="sMigl" rows="2" class="'+(isAuto(s,"migl")&&s.migl?"auto":"")+'">'+esc(s.migl)+'</textarea></label><div class="chips" data-t="migl">'+MIGL.map(function(c){return '<button class="chip">'+esc(c)+'</button>';}).join("")+'</div></div></div>';
   h+='<div class="row noprint" style="justify-content:space-between;margin-top:8px"><button class="btn sm" id="sAzzera">Azzera punteggi</button><button class="btn sm cor" id="sElimina">Elimina studente</button><button class="btn pri" id="sNext">'+(i<st.sess.studenti.length-1?"Prossimo studente →":"Vai al registro →")+'</button></div>';
   $("card").innerHTML=h;
 
@@ -315,10 +319,12 @@ function renderCard(){
     save();
     [].forEach.call($("card").querySelectorAll('.pts button[data-k="'+k+'"]'),function(x){x.classList.toggle("on",s.p[k]===+x.dataset.p);});
     var v=VOCI.filter(function(z){return z.k===k;})[0];$("d"+k).textContent=typeof s.p[k]==="number"?v.d[PUNTI.indexOf(s.p[k])]:"";
+    proponi(s,false);
     renderTabs();bar();guida(s,typeof s.p[k]==="number");
   };});
-  $("sForza").oninput=function(){s.forza=this.value;save();};
-  $("sMigl").oninput=function(){s.migl=this.value;save();};
+  $("sForza").oninput=function(){s.forza=this.value;s.autoF=false;this.classList.remove("auto");save();};
+  $("sMigl").oninput=function(){s.migl=this.value;s.autoM=false;this.classList.remove("auto");save();};
+  [].forEach.call($("card").querySelectorAll("[data-rig]"),function(b){b.onclick=function(e){e.preventDefault();if(b.dataset.rig==="forza")s.autoF=true;else s.autoM=true;proponi(s,true);};});
   [].forEach.call($("card").querySelectorAll(".chips"),function(box){
     var campo=box.dataset.t,ta=campo==="forza"?$("sForza"):$("sMigl");
     [].forEach.call(box.querySelectorAll(".chip"),function(c){
@@ -327,7 +333,7 @@ function renderCard(){
         var t=c.textContent,cur=s[campo];
         if(cur.indexOf(t)>=0){cur=cur.split(/;\s*/).filter(function(x){return x&&x!==t;}).join("; ");c.classList.remove("on");}
         else{cur=cur.trim()?cur.trim().replace(/;$/,"")+"; "+t:t;c.classList.add("on");}
-        s[campo]=cur;ta.value=cur;save();
+        s[campo]=cur;ta.value=cur;if(campo==="forza")s.autoF=false;else s.autoM=false;ta.classList.remove("auto");save();
       };
     });
   });
@@ -349,6 +355,55 @@ function guida(s,scorri){
   var nx=$("sNext");
   if(prossima){prossima.classList.add("next");nx.classList.remove("pronto");if(scorri){var r=prossima.getBoundingClientRect();if(r.top<70||r.bottom>window.innerHeight-90)window.scrollBy({top:r.top-110,behavior:"smooth"});}}
   else{nx.classList.add("pronto");if(scorri){var r2=nx.getBoundingClientRect();if(r2.bottom>window.innerHeight-90)window.scrollBy({top:r2.bottom-window.innerHeight+120,behavior:"smooth"});}}
+}
+/* --- proposta automatica di punti di forza e da migliorare --- */
+function isAuto(s,campo){var f=campo==="forza"?s.autoF:s.autoM;return f===true||(f===undefined&&!s[campo]);}
+function argDi(s,k){var a=(s.arg&&s.arg[k]||"").trim();return a?"«"+a+"»":"";}
+function unisciArg(l){l=l.filter(Boolean);return l.length<2?l.join(""):l.slice(0,-1).join(", ")+" e "+l[l.length-1];}
+function suggerisci(s){
+  var p=s.p,num=function(k){return typeof p[k]==="number";},val=function(k){return num(k)?p[k]:null;};
+  var dom=["A","B","C"].filter(num);if(!dom.length&&!num("D")&&!num("E"))return {forza:"",migl:""};
+  var F=[],G=[];
+  // punti di forza
+  var domAlte=dom.filter(function(k){return p[k]>=1.5;});
+  if(num("A")&&p.A>=1.5)F.push(p.A===2?"Espone con sicurezza e ricchezza di dettagli l'argomento a scelta"+(argDi(s,"A")?" ("+argDi(s,"A")+")":""):"Prepara bene l'argomento a scelta"+(argDi(s,"A")?" ("+argDi(s,"A")+")":""));
+  var bcAlte=domAlte.filter(function(k){return k!=="A";});
+  if(bcAlte.length===2)F.push("Risponde in modo "+(p.B===2&&p.C===2?"completo e approfondito":"completo e corretto")+" anche alle domande del docente");
+  else if(bcAlte.length===1)F.push(argDi(s,bcAlte[0])?"Risponde bene alla domanda su "+argDi(s,bcAlte[0]):"Risponde bene alla domanda proposta dal docente");
+  if(val("D")>=1.5)F.push(p.D===2?"Usa con precisione e sicurezza il linguaggio specifico":"Usa un linguaggio specifico appropriato");
+  if(val("E")>=1.5)F.push(p.E===2?"Collega gli argomenti in autonomia e li applica a esempi sportivi":"Sa collegare gli argomenti tra loro");
+  if(!F.length){
+    var mx=Math.max.apply(null,["A","B","C","D","E"].filter(num).map(val));
+    if(mx>=1){
+      if(num("A")&&p.A===mx)F.push("Conosce gli elementi essenziali dell'argomento a scelta");
+      else if(dom.some(function(k){return p[k]===mx;}))F.push("Conosce gli elementi essenziali di alcuni argomenti");
+      else if(val("D")===mx)F.push("Usa un linguaggio semplice ma corretto");
+      else F.push("Con l'aiuto del docente riesce a fare semplici collegamenti");
+    }else F.push("Ha affrontato l'interrogazione: è un punto di partenza da cui ripartire");
+  }
+  // da migliorare
+  var zero=dom.filter(function(k){return p[k]===0;}),basse=dom.filter(function(k){return p[k]>0&&p[k]<=1;});
+  function conAltri(l,altri){var n=l.map(function(k){return argDi(s,k);}),pres=n.filter(Boolean);if(!pres.length)return "";return pres.length<n.length?pres.join(", ")+altri:unisciArg(pres);}
+  if(zero.length)G.push("Studiare "+(conAltri(zero," e gli altri argomenti")||(zero.length>1?"gli argomenti delle domande senza risposta":"l'argomento della domanda senza risposta"))+": la risposta è mancata");
+  if(basse.length){
+    var aa=conAltri(basse," e degli altri argomenti");
+    G.push(basse.length===1&&basse[0]==="A"?"Preparare in modo più completo l'argomento a scelta"+(aa?" ("+aa+")":""):"Approfondire lo studio di "+(aa||(basse.length>1?"tutti gli argomenti, non solo quello a scelta":"questo argomento"))+", curando i passaggi principali");
+  }
+  if(num("D")&&p.D<=1)G.push(p.D<1?"Imparare e usare i termini specifici della disciplina":"Usare con più sicurezza i termini specifici");
+  if(num("E")&&p.E<=1)G.push(p.E<1?"Ragionare sui legami tra gli argomenti invece di ripetere a memoria":"Collegare gli argomenti in autonomia e portare esempi sportivi");
+  if(!G.length){
+    var cand=["A","B","C","D","E"].filter(function(k){return num(k)&&p[k]===1.5;});
+    if(cand.length){var nomi={A:"nell'argomento a scelta",B:"nelle risposte alle domande",C:"nelle risposte alle domande",D:"nel linguaggio specifico",E:"nei collegamenti con lo sport"};
+      var t=[];cand.forEach(function(k){if(t.indexOf(nomi[k])<0)t.push(nomi[k]);});G.push("Curare di più i dettagli e gli esempi "+unisciArg(t));}
+    else G.push("Continuare così, arricchendo l'esposizione con approfondimenti personali");
+  }
+  return {forza:F.slice(0,2).join("; "),migl:G.slice(0,2).join("; ")};
+}
+function proponi(s,forza){
+  var sg=suggerisci(s);
+  if(isAuto(s,"forza")){s.forza=sg.forza;s.autoF=true;var a=$("sForza");if(a){a.value=s.forza;a.classList.toggle("auto",!!s.forza);}}
+  if(isAuto(s,"migl")){s.migl=sg.migl;s.autoM=true;var b=$("sMigl");if(b){b.value=s.migl;b.classList.toggle("auto",!!s.migl);}}
+  save();if(forza)toast("Proposta aggiornata: puoi modificarla");
 }
 function corto(t){var m={"Non risponde":"non risp.","Frammentaria o con errori gravi":"frammentaria","Essenziale, qualche imprecisione":"essenziale","Completa e corretta":"completa","Completa, precisa, con esempi":"approfondita","Generico o scorretto":"generico","Semplice ma corretto":"semplice","Appropriato":"appropriato","Preciso e sicuro":"preciso","Ripete a memoria, non collega":"a memoria","Collega se guidato":"se guidato","Collega da solo, in modo semplice":"da solo","Collega e applica allo sport":"applica"};return m[t]||t;}
 function nomiNoti(){
