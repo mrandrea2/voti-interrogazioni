@@ -85,6 +85,11 @@ h2{font-size:1rem;margin:0 0 8px}
 .rig{border:1px solid var(--linea);background:#fff;border-radius:999px;font:600 .72rem/1 inherit;font-family:inherit;padding:4px 8px;color:var(--blu2);cursor:pointer;text-transform:none;letter-spacing:0}
 textarea.auto{background:#fffbe9;border-color:#ecd48a}
 .selcl{font-weight:700;font-size:1.05rem;appearance:auto;padding:9px 10px}
+.riep{background:#f6f8fd;border:1px solid #dde3f0;border-radius:12px;padding:10px}
+.trie td,.trie th{text-align:left}.trie td.v,.trie th:last-child{text-align:center}
+.pill{display:inline-block;border-radius:8px;padding:2px 7px;margin:2px 1px;font-weight:800;border:1px solid var(--linea);background:#fff;white-space:nowrap}
+.pill small{font-weight:600;color:var(--grigio);font-size:.7rem}
+.pill.ins{background:#fde6e3;color:#a12a1c}.pill.suf{background:#fff3cf;color:#8a6200}.pill.buo{background:#dff3e5;color:#1d6b3a}
 .ck{width:22px;height:22px;accent-color:var(--blu);cursor:pointer}
 tr.sel td{background:#eef2fb}
 #tReg td:nth-child(2),#tReg th:nth-child(2){text-align:left}
@@ -160,6 +165,11 @@ header h1{min-width:0;flex:1}header h1,header h1 small{overflow:hidden;text-over
       <h2 style="margin:0">Registro</h2>
       <button class="btn sm" id="bBack">← Torna agli studenti</button>
     </div>
+    <div class="noprint riep">
+      <label class="f">Classe<select id="rClasse" class="selcl"></select></label>
+      <div id="riepilogo"></div>
+    </div>
+    <h2 style="margin-top:16px" id="regTit">Interrogazione aperta</h2>
     <p class="muted" id="regInfo"></p>
     <div style="overflow-x:auto"><table id="tReg"></table></div>
     <div class="row noprint" style="margin-top:12px">
@@ -427,9 +437,62 @@ var selez={};
 function mostraRegistro(on){
   $("vStud").style.display=on?"none":"";$("vDati").style.display=on?"none":"";$("vbar").style.display=on?"none":"";
   $("vRegistro").style.display=on?"block":"none";$("bReg").textContent=on?"Studenti":"Registro";
-  if(on){renderRegistro();window.scrollTo(0,0);}
+  if(on){if(st.sess.classe)regClasse=st.sess.classe;renderRegistro();window.scrollTo(0,0);}
 }
+var regClasse=null;
+function sessioniClasse(c){
+  var l=[];st.archivio.forEach(function(a,i){if(a.classe===c)l.push({z:a,idx:i});});
+  if(st.sess.classe===c)l.push({z:st.sess,idx:-1});
+  return l.sort(function(a,b){return (a.z.data||"").localeCompare(b.z.data||"");});
+}
+function apriArchivio(idx){
+  var a=st.archivio.splice(idx,1)[0];
+  if(righe(st.sess).length)st.archivio.push(st.sess);
+  a.cur=0;st.sess=a;selez={};save();bindDati();render();
+}
+function renderRiepilogo(){
+  var ks=Object.keys(st.classi);
+  st.archivio.concat([st.sess]).forEach(function(z){if(z.classe&&ks.indexOf(z.classe)<0)ks.push(z.classe);});
+  ks.sort();
+  if(regClasse===null||ks.indexOf(regClasse)<0)regClasse=st.sess.classe&&ks.indexOf(st.sess.classe)>=0?st.sess.classe:(ks[0]||"");
+  $("rClasse").innerHTML=ks.length?ks.map(function(k){return '<option value="'+esc(k)+'"'+(k===regClasse?" selected":"")+'>'+esc(k)+'</option>';}).join(""):'<option value="">Nessuna classe</option>';
+  var box=$("riepilogo");if(!regClasse){box.innerHTML='<p class="muted">Carica gli elenchi delle classi qui sotto oppure scrivi la classe nell\'interrogazione.</p>';return;}
+  var ss=sessioniClasse(regClasse),mappa={},ordine=[];
+  (st.classi[regClasse]||[]).forEach(function(n){var k=norm(n);if(!mappa[k]){mappa[k]={nome:n,voti:[]};ordine.push(k);}});
+  ss.forEach(function(o){o.z.studenti.forEach(function(st2,i){
+    if(!st2.nome.trim())return;var c=calc(st2);if(c.voto==null)return;var k=norm(st2.nome);
+    if(!mappa[k]){mappa[k]={nome:st2.nome.trim(),voti:[]};ordine.push(k);}
+    mappa[k].voti.push({v:c.voto,d:o.z.data,parz:!c.completo});
+  });});
+  var interr=0,somma=0,nv=0;
+  var h='<div style="overflow-x:auto"><table class="trie"><tr><th>Studente</th><th>Voti</th><th>Media</th></tr>';
+  ordine.forEach(function(k){var x=mappa[k];
+    var vv=x.voti.map(function(o){return '<span class="pill '+cls(o.v)+'" title="'+dataIt(o.d)+'">'+fmt(o.v)+(o.parz?"*":"")+' <small>'+(o.d?dataIt(o.d).slice(0,5):"")+'</small></span>';}).join(" ");
+    var med=null;if(x.voti.length){interr++;med=x.voti.reduce(function(a,o){return a+o.v;},0)/x.voti.length;somma+=med;nv++;}
+    h+='<tr><td>'+esc(x.nome)+'</td><td style="text-align:left">'+(vv||'<span class="muted">non ancora interrogato</span>')+'</td><td class="v">'+(med==null?"–":'<span class="pill '+cls(med)+'">'+fmt(Math.round(med*100)/100)+'</span>')+'</td></tr>';
+  });
+  h+='</table></div>';
+  var tot=ordine.length;
+  var info='<p class="muted" style="margin:8px 0">'+interr+' su '+tot+' studenti interrogati'+(nv?' · media della classe '+fmt(Math.round(somma/nv*100)/100):'')+'</p>';
+  var ls='<div class="chips" style="margin:6px 0 4px">'+ss.map(function(o){var n=righe(o.z).filter(function(x){return x.c.n>0;}).length;
+    return o.idx<0?'<span class="chip cur">'+dataIt(o.z.data)+' · '+n+' stud. · aperta</span>':'<button class="chip" data-apr="'+o.idx+'">'+dataIt(o.z.data)+' · '+n+' stud. · apri</button>';}).join("")+'</div>';
+  box.innerHTML=info+h+(ss.length?'<h2 style="margin-top:12px">Interrogazioni di questa classe</h2>'+ls:'')+
+    '<div class="row" style="margin-top:8px"><button class="btn" id="bNuovaCl">Nuova interrogazione per la '+esc(regClasse)+'</button><button class="btn" id="bCopiaRiep">Copia riepilogo</button></div>';
+  [].forEach.call(box.querySelectorAll("[data-apr]"),function(b){b.onclick=function(){apriArchivio(+b.dataset.apr);renderRegistro();toast("Aperta l'interrogazione del "+dataIt(st.sess.data));};});
+  $("bNuovaCl").onclick=function(){
+    if(righe(st.sess).length)st.archivio.push(st.sess);
+    var arg=st.sess.argomenti;st.sess=nuovaSessione();st.sess.classe=regClasse;st.sess.argomenti=arg;selez={};save();bindDati();render();mostraRegistro(false);toast("Nuova interrogazione: "+regClasse);
+  };
+  $("bCopiaRiep").onclick=function(){
+    var t=["Studente\tVoti\tMedia"].concat(ordine.map(function(k){var x=mappa[k];var med=x.voti.length?x.voti.reduce(function(a,o){return a+o.v;},0)/x.voti.length:null;
+      return x.nome+"\t"+x.voti.map(function(o){return fmt(o.v)+" ("+dataIt(o.d)+")";}).join(", ")+"\t"+(med==null?"":fmt(Math.round(med*100)/100));})).join("\n");
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){toast("Riepilogo copiato");},function(){fallbackCopy(t);});else fallbackCopy(t);
+  };
+}
+$("rClasse").onchange=function(){regClasse=this.value;renderRiepilogo();};
 function renderRegistro(){
+  renderRiepilogo();
+  $("regTit").textContent="Interrogazione aperta"+(st.sess.classe?" · "+st.sess.classe:"");
   var r=righe(st.sess);
   $("regInfo").textContent=(st.sess.classe?"Classe "+st.sess.classe+" · ":"")+dataIt(st.sess.data)+" · "+st.sess.argomenti;
   Object.keys(selez).forEach(function(k){if(!st.sess.studenti[k])delete selez[k];});
@@ -453,9 +516,7 @@ function renderRegistro(){
   renderClassi();
   $("hist").innerHTML=hh||'<li class="muted">Nessuna interrogazione salvata.</li>';
   [].forEach.call($("hist").querySelectorAll("[data-apri]"),function(b){b.onclick=function(){
-    var idx=+b.dataset.apri;var a=st.archivio.splice(idx,1)[0];
-    if(righe(st.sess).length)st.archivio.push(st.sess);
-    a.cur=0;st.sess=a;save();bindDati();render();mostraRegistro(false);toast("Interrogazione riaperta");
+    apriArchivio(+b.dataset.apri);regClasse=st.sess.classe;mostraRegistro(false);toast("Interrogazione riaperta");
   };});
   [].forEach.call($("hist").querySelectorAll("[data-del]"),function(b){b.onclick=function(){
     if(confirm("Eliminare definitivamente questa interrogazione salvata?")){st.archivio.splice(+b.dataset.del,1);save();renderRegistro();}
