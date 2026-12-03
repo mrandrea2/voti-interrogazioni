@@ -84,6 +84,7 @@ h2{font-size:1rem;margin:0 0 8px}
 .lab{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .rig{border:1px solid var(--linea);background:#fff;border-radius:999px;font:600 .72rem/1 inherit;font-family:inherit;padding:4px 8px;color:var(--blu2);cursor:pointer;text-transform:none;letter-spacing:0}
 textarea.auto{background:#fffbe9;border-color:#ecd48a}
+.selcl{font-weight:700;font-size:1.05rem;appearance:auto;padding:9px 10px}
 .ck{width:22px;height:22px;accent-color:var(--blu);cursor:pointer}
 tr.sel td{background:#eef2fb}
 #tReg td:nth-child(2),#tReg th:nth-child(2){text-align:left}
@@ -136,8 +137,7 @@ header h1{min-width:0;flex:1}header h1,header h1 small{overflow:hidden;text-over
   <!-- Dati interrogazione -->
   <section class="box noprint" id="vDati">
     <div class="row">
-      <label class="f">Classe<input id="iClasse" placeholder="es. 2D" autocomplete="off" list="dlClassi"></label>
-      <datalist id="dlClassi"></datalist>
+      <label class="f">Classe<select id="sClasse" class="selcl"></select><input id="iClasse" placeholder="Scrivi la classe, es. 4D" autocomplete="off" style="display:none;margin-top:6px"></label>
       <label class="f">Data<input id="iData" type="date"></label>
     </div>
     <label class="f" style="margin-top:8px">Argomenti<input id="iArg" autocomplete="off"></label>
@@ -680,7 +680,20 @@ function storico(){
   var m={};st.archivio.forEach(function(a){if(a.classe!==st.sess.classe)return;a.studenti.forEach(function(s){if(!s.nome.trim())return;var c=calc(s);m[norm(s.nome)]=c.voto;});});
   return m;
 }
-function renderClassiDL(){$("dlClassi").innerHTML=Object.keys(st.classi).sort().map(function(c){return '<option value="'+esc(c)+'">';}).join("");}
+var altraClasse=false;
+function renderClassiDL(){
+  var ks=Object.keys(st.classi).sort(),c=st.sess.classe,custom=!!c&&ks.indexOf(c)<0;
+  var h='<option value="">'+(ks.length?"Scegli la classe…":"Nessun elenco: scrivi la classe")+'</option>';
+  ks.forEach(function(k){h+='<option value="'+esc(k)+'">'+esc(k)+' ('+st.classi[k].length+' studenti)</option>';});
+  if(custom)h+='<option value="'+esc(c)+'">'+esc(c)+' (senza elenco)</option>';
+  h+='<option value="__altro">+ Altra classe (scrivila)</option>';
+  var sel=$("sClasse");sel.innerHTML=h;sel.value=altraClasse?"__altro":(c||"");
+  $("iClasse").style.display=(altraClasse||(!ks.length))?"":"none";
+}
+$("sClasse").onchange=function(){
+  if(this.value==="__altro"){altraClasse=true;$("iClasse").value="";$("iClasse").style.display="";$("iClasse").focus();return;}
+  altraClasse=false;$("iClasse").value=this.value;$("iClasse").oninput.call($("iClasse"));renderClassiDL();
+};
 function renderRoster(){
   var r=roster(),box=$("roster");
   if(!r.length){box.innerHTML='<p class="muted">'+(st.sess.classe?"Nessun elenco per la classe "+esc(st.sess.classe)+". ":"Scrivi o scegli la classe. ")+'Puoi importare gli elenchi da Excel nella pagina Registro.</p>'+(Object.keys(st.classi).length?'<div class="chips">'+Object.keys(st.classi).sort().map(function(c){return '<button class="chip" data-cl="'+esc(c)+'">'+esc(c)+'</button>';}).join("")+'</div>':'');
