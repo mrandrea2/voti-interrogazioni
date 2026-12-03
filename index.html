@@ -279,7 +279,8 @@ function nomeS(s,i){return s.nome.trim()||("Studente "+(i+1));}
 /* --- dati sessione --- */
 function bindDati(){
   $("iClasse").value=st.sess.classe;$("iData").value=st.sess.data;$("iArg").value=st.sess.argomenti;
-  $("iClasse").oninput=function(){st.sess.classe=this.value.toUpperCase().trim();this.value=st.sess.classe;save();sub();renderCard();if($("roster").style.display!=="none")renderRoster();};
+  $("iClasse").oninput=function(){var c=this.value.toUpperCase();if(c!==this.value)this.value=c;};
+  $("iClasse").onchange=function(){cambiaClasse(this.value.toUpperCase().trim());};
   $("iData").oninput=function(){st.sess.data=this.value;save();sub();};
   $("iArg").oninput=function(){st.sess.argomenti=this.value;save();};
   sub();
@@ -695,7 +696,7 @@ $("fPdf").onchange=function(){
         unisci(dati,tot);
       }catch(e){errori++;}
       if(--n===0){
-        save();bindDati();render();renderRegistro();
+        correggiClassi();save();bindDati();render();renderRegistro();
         var msg=tot.nuove+" interrogazioni aggiunte, "+tot.agg+" aggiornate"+(tot.classi?", "+tot.classi+" elenchi":"");
         toast(errori?msg+" \u2013 "+errori+" file non riconosciuti":msg);
       }
@@ -735,7 +736,35 @@ function render(){if(st.sess.cur>=st.sess.studenti.length)st.sess.cur=0;renderTa
 /* --- elenchi delle classi --- */
 function tc(t){return String(t).trim().replace(/\s+/g," ").toLowerCase().replace(/(^|[\s'\-])(\S)/g,function(m,a,b){return a+b.toUpperCase();});}
 function roster(){return st.classi[st.sess.classe]||[];}
-function norm(n){return String(n).trim().toLowerCase().replace(/\s+/g," ");}
+function norm(n){return String(n).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/['’`]/g,"").trim().toLowerCase().replace(/\s+/g," ");}
+function haDati(z){return z.studenti.some(function(x){return x.nome.trim()||Object.keys(x.p).length;});}
+/* cambio classe: ogni classe ha la sua interrogazione */
+function cambiaClasse(c){
+  c=String(c||"").toUpperCase().trim();
+  if(c===st.sess.classe){renderClassiDL();return;}
+  if(!haDati(st.sess)){st.sess.classe=c;}
+  else{
+    st.archivio.push(st.sess);
+    var best=-1;st.archivio.forEach(function(a,i){if(a.classe===c&&a.data===oggi()&&a!==st.archivio[st.archivio.length-1])best=i;});
+    var arg=st.sess.argomenti;
+    if(best>=0){st.sess=st.archivio.splice(best,1)[0];st.sess.cur=0;toast("Classe "+c+": riaperta l'interrogazione di oggi");}
+    else{st.sess=nuovaSessione();st.sess.classe=c;st.sess.argomenti=arg;toast(c?"Classe "+c+": nuova interrogazione (la precedente è salvata)":"Nuova interrogazione");}
+  }
+  selez={};altraClasse=false;save();bindDati();render();
+}
+/* ripara sessioni con classe sbagliata (studenti di un'altra classe) */
+function correggiClassi(){
+  var ks=Object.keys(st.classi);if(!ks.length)return 0;
+  var idx={};ks.forEach(function(k){var m={};st.classi[k].forEach(function(n){m[norm(n)]=1;});idx[k]=m;});
+  var fix=0;
+  st.archivio.concat([st.sess]).forEach(function(z){
+    var nomi=z.studenti.filter(function(x){return x.nome.trim();}).map(function(x){return norm(x.nome);});if(!nomi.length)return;
+    var conta=function(k){return idx[k]?nomi.filter(function(n){return idx[k][n];}).length:0;};
+    var b=null,bm=0;ks.forEach(function(k){var m=conta(k);if(m>bm){bm=m;b=k;}});
+    if(b&&b!==z.classe&&bm>conta(z.classe)&&bm>=Math.ceil(nomi.length/2)){z.classe=b;fix++;}
+  });
+  return fix;
+}
 function inSessione(n){var k=norm(n);for(var i=0;i<st.sess.studenti.length;i++)if(norm(st.sess.studenti[i].nome)===k)return i;return -1;}
 function storico(){
   var m={};st.archivio.forEach(function(a){if(a.classe!==st.sess.classe)return;a.studenti.forEach(function(s){if(!s.nome.trim())return;var c=calc(s);m[norm(s.nome)]=c.voto;});});
@@ -753,12 +782,12 @@ function renderClassiDL(){
 }
 $("sClasse").onchange=function(){
   if(this.value==="__altro"){altraClasse=true;$("iClasse").value="";$("iClasse").style.display="";$("iClasse").focus();return;}
-  altraClasse=false;$("iClasse").value=this.value;$("iClasse").oninput.call($("iClasse"));renderClassiDL();
+  cambiaClasse(this.value);
 };
 function renderRoster(){
   var r=roster(),box=$("roster");
   if(!r.length){box.innerHTML='<p class="muted">'+(st.sess.classe?"Nessun elenco per la classe "+esc(st.sess.classe)+". ":"Scrivi o scegli la classe. ")+'Puoi importare gli elenchi da Excel nella pagina Registro.</p>'+(Object.keys(st.classi).length?'<div class="chips">'+Object.keys(st.classi).sort().map(function(c){return '<button class="chip" data-cl="'+esc(c)+'">'+esc(c)+'</button>';}).join("")+'</div>':'');
-    [].forEach.call(box.querySelectorAll("[data-cl]"),function(b){b.onclick=function(){st.sess.classe=b.dataset.cl;$("iClasse").value=st.sess.classe;save();sub();render();};});return;}
+    [].forEach.call(box.querySelectorAll("[data-cl]"),function(b){b.onclick=function(){cambiaClasse(b.dataset.cl);};});return;}
   var h=storico();
   var html='<div class="legenda"><span><i style="background:var(--blu)"></i>interrogato ora</span><span><i style="background:#eef0f4"></i>già interrogato (voto)</span><span><i style="background:#fff"></i>da interrogare</span></div><div class="chips">';
   r.forEach(function(n){
@@ -834,7 +863,7 @@ function fineImport(fatti){
   if(!fatti.length){toast("Nessun elenco trovato");return;}
   toast("Elenchi caricati: "+fatti.join(", "));
   if(!st.sess.classe||!st.classi[st.sess.classe]){var c0=fatti[0].split(" ")[0];if(!righe(st.sess).length){st.sess.classe=c0;$("iClasse").value=c0;sub();}}
-  save();renderClassi();render();
+  correggiClassi();save();renderClassi();render();
 }
 $("bIncolla").onclick=function(){var d=$("incolla");d.style.display=d.style.display==="none"?"block":"none";};
 $("bSalvaElenco").onclick=function(){
@@ -861,6 +890,7 @@ function renderClassi(){
   try{history.replaceState(null,"",location.pathname+location.search);}catch(e){location.hash="";}
 })();
 
+if(correggiClassi())save();
 bindDati();render();
 if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});
 })();
